@@ -5,14 +5,16 @@ package org.chiselware.cores.o01.t000.syncfifo
 
 import chisel3._
 import chiseltest._
+
 import firrtl2.options.TargetDirAnnotation
+import java.io.File
 import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
-
-import java.io.File
 import scala.util.Random
 
-import SyncFifoTestUtils._
+import SyncFifoTestUtils.{
+  checkFlags, isEmpty, isFull, newRand, push, pop, stack,
+}
 
 class SyncFifoTest extends AnyFlatSpec with Matchers
     with ChiselScalatestTester {
@@ -20,8 +22,12 @@ class SyncFifoTest extends AnyFlatSpec with Matchers
   // For debugging to show push/pop data in sequence
   val verbose = false
 
+  // for ((configName, config) <- SyncFifoParams.simConfigMap) {
+  //  main(configName = configName, p = config)
+  // }
+
   // Execute the main test for each configuration
-  for ((configName, config) <- SyncFifoParams.simConfigMap) {
+  SyncFifoParams.simConfigMap.foreach { case (configName, config) =>
     main(configName = configName, p = config)
   }
 
@@ -30,10 +36,11 @@ class SyncFifoTest extends AnyFlatSpec with Matchers
 
   // Test that illegal configuration combinations are caught
   behavior of "Configuration assertions"
+
   it should "throw an assertion when dataWidth is less than 4" in {
     val e = intercept[IllegalArgumentException] {
       SyncFifoParams(
-        dataWidth = 1
+        dataWidth = 1,
       )
     }
     assert(e.getMessage.contains(SyncFifoParams().dataWidthMsg))
@@ -42,7 +49,7 @@ class SyncFifoTest extends AnyFlatSpec with Matchers
   it should "throw an assertion when fifoDepth is not a power of 2" in {
     val e = intercept[IllegalArgumentException] {
       SyncFifoParams(
-        fifoDepth = 7
+        fifoDepth = 7,
       )
     }
     assert(e.getMessage.contains(SyncFifoParams().fifoDepthMsg))
@@ -51,18 +58,18 @@ class SyncFifoTest extends AnyFlatSpec with Matchers
   /** Main test function executes one complete test for one configuration */
   def main(
       configName: String,
-      p: SyncFifoParams
+      p: SyncFifoParams,
     ): Unit = {
 
     behavior of s"SyncFifo directed tests (config: $configName)"
 
     val backendAnnotations = Seq(
-      WriteVcdAnnotation,
+      // WriteVcdAnnotation,
       // WriteFstAnnotation,
       VerilatorBackendAnnotation,
       // IcarusBackendAnnotation,
       // VcsBackendAnnotation,
-      TargetDirAnnotation("modules/syncfifo/generated")
+      TargetDirAnnotation("modules/syncfifo/generated"),
     )
 
     // Randomize amount of data and flag thresholds
@@ -79,7 +86,7 @@ class SyncFifoTest extends AnyFlatSpec with Matchers
     info(s"Full threshold  : $fullThreshold")
     info(s"Empty threshold : $emptyThreshold")
 
-    it should "perform these tests successfully " in {
+    it should "perform these tests successfully " in
       test(new SyncFifoTb(p))
         .withAnnotations(annotationSeq = backendAnnotations) { dut =>
           // Initialize the inputs
@@ -109,7 +116,7 @@ class SyncFifoTest extends AnyFlatSpec with Matchers
           val testDataBuffer =
             Seq.fill(testDataSize)(BigInt(
               p.dataWidth,
-              randData
+              randData,
             ).U(p.dataWidth.W))
 
           // Directed tests.  Fill up the FIFO then read it back
@@ -122,7 +129,7 @@ class SyncFifoTest extends AnyFlatSpec with Matchers
                 dut = dut,
                 p = p,
                 emptyThreshold = emptyThreshold,
-                fullThreshold = fullThreshold
+                fullThreshold = fullThreshold,
               )
             }
           }
@@ -135,7 +142,7 @@ class SyncFifoTest extends AnyFlatSpec with Matchers
                 dut = dut,
                 p = p,
                 emptyThreshold = emptyThreshold,
-                fullThreshold = fullThreshold
+                fullThreshold = fullThreshold,
               )
             }
           }
@@ -159,7 +166,7 @@ class SyncFifoTest extends AnyFlatSpec with Matchers
                     dut = dut,
                     p = p,
                     emptyThreshold = emptyThreshold,
-                    fullThreshold = fullThreshold
+                    fullThreshold = fullThreshold,
                   )
                 }
               }
@@ -173,13 +180,13 @@ class SyncFifoTest extends AnyFlatSpec with Matchers
                     dut = dut,
                     p = p,
                     emptyThreshold = emptyThreshold,
-                    fullThreshold = fullThreshold
+                    fullThreshold = fullThreshold,
                   )
                 }
               }
             }.join()
           }
         }
-    }
   }
+
 }

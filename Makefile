@@ -1,14 +1,15 @@
-# -- Core Configuration ------------------------------------------------------
-ORG_ID := "01"
-TEAM_ID := "000"
-CORE_NAME := "SyncFifo"
-IPF_PARAMS := "dataWidth=16,fifoDepth=16,externalRam=false"
-# -- End Core Configuration -- do not modify below this line ------------------
-
-MAKEFLAGS += --silent
 SHELL := /bin/bash
-CORE_NAME_LC=$(shell echo $(CORE_NAME) | tr '[:upper:]' '[:lower:]')
+MAKEFLAGS += --silent
+
+# Extract parameters from build.sbt
+sbtval = $(shell sed -n 's/^val $(1) *= *"\([^"]*\)".*/\1/p' build.sbt)
+CORE_NAME  := $(call sbtval,coreName)
+CORE_NAME_LC    := $(shell echo '$(CORE_NAME)' | tr '[:upper:]' '[:lower:]')
+ORG_ID     := $(call sbtval,orgId)
+TEAM_ID    := $(call sbtval,teamId)
+IPF_PARAMS := $(call sbtval,ipfParams)
 CORE_DIR := "modules/$(CORE_NAME_LC)"
+DOC_DIR := $(CORE_DIR)/docs/user-guide
 GEN_DIR := "${CORE_DIR}/generated"
 ERROR_REP := "error.rpt"
 TC_DIR := "${GEN_DIR}/synTestCases"
@@ -22,19 +23,61 @@ FIREFOX = bash -c 'mkdir -p $(FIREFOX_PROFILE_BASE)/ff-$$$$ && \
     echo "user_pref(\"datareporting.policy.dataSubmissionPolicyBypassNotification\", true);" >> $(FIREFOX_PROFILE_BASE)/ff-$$$$/user.js && \
     firefox --no-remote --profile $(FIREFOX_PROFILE_BASE)/ff-$$$$ "$$1" 2>/dev/null &' --
 
+# Insure PDF dates are tied to GitHub status, not build time
+SOURCE_DATE_EPOCH := $(shell git log -1 --format=%ct -- . ':(exclude).ipf' ':(glob,exclude)**/docs/**/*.pdf' 2>/dev/null)
+ifneq ($(SOURCE_DATE_EPOCH),)
+export SOURCE_DATE_EPOCH
+export FORCE_SOURCE_DATE := 1
+endif
+
+# Automatically imprint the date and version onto the User Guide title page
+VERSION := $(shell git describe --tags --always --dirty)
+DOCDATE := $(shell git log -1 --format=%cd --date=format:'%B %-d, %Y')
+
+version.tex: FORCE
+	@printf '\\newcommand{\\cwversion}{%s}\n\\newcommand{\\cwdate}{%s}\n' \
+     "$(VERSION)" "$(DOCDATE)" > $@
+
+FORCE:
+$(DOC_DIR)/version.tex: FORCE
+	@printf '\\newcommand{\\cwversion}{%s}\n\\newcommand{\\cwdate}{%s}\n' \
+     "$(VERSION)" "$(DOCDATE)" > $@
+
 # Run everything and scan for errors
 .PHONY: list
 list:
 	@grep '^[^#[:space:]].*:' Makefile
 
 .PHONY: all
-all: clean lint publish cov yosys docs ipf check
+all: clean conformance lint publish cov yosys docs ipf check
+
+# Runs the checker version that matches chiselWareVersion in build.sbt, so each
+# core is checked against the template it was built from. Uses Scala CLI (in the
+# chiselware/dev-full image) to fetch the checker from Maven and run it; no
+# sources are compiled, and --server=false skips starting a compile server.
+
+CHISELWARE_VERSION := $(shell sed -n 's/^val chiselWareVersion *= *"\([^"]*\)".*/\1/p' build.sbt)
+CONFORMANCE_GROUP  := org.chiselware
+CONFORMANCE_DEP    := $(CONFORMANCE_GROUP):chiselware-conformance_2.13:$(CHISELWARE_VERSION)
+
+.PHONY: conformance
+conformance:
+	@echo Running template conformance tests
+	@scala-cli run --server=false -S 2.13 \
+		--dep $(CONFORMANCE_DEP) \
+		-e 'object ConformanceLauncher' \
+		-M org.chiselware.conformance.Main \
+		-- $(CURDIR) | tee conformance.rpt
 
 .PHONY: check
 check: 
 	@echo 
 	@echo Checking for errors
 	rm -rf ${ERROR_REP}
+
+# conformance checks
+	grep -Hn -E "FAIL" conformance.rpt | tee -a ${ERROR_REP} 
+
 # lint (scalafix) and format (scalafmt) checks
 	grep -Hn -E "\[error] scalafmt" lint.rpt | tee -a ${ERROR_REP} 
 	grep -Hn -E "\[error] ---" lint.rpt | tee -a ${ERROR_REP} 
@@ -97,6 +140,7 @@ clean:
 	rm -rf docs/*.rpt
 	rm -rf ipf.rpt
 	rm -rf .ipf/*
+	rm -rf conformance.rpt
 	rm -rf lint.rpt
 	rm -rf error.rpt
 	rm -rf target
@@ -121,39 +165,44 @@ cov:
 	run  \
 	"runMain org.chiselware.cores.o${ORG_ID}.t${TEAM_ID}.${CORE_NAME_LC}.GenVerWithParamCli -- --params='(${IPF_PARAMS})'" \
 	coverageReport | tee ${CORE_DIR}/generated/test.rpt
-	rm -rf *.anno.json
 	${FIREFOX} ${CORE_DIR}/generated/scalaCoverage/scoverage-report/index.html 2>/dev/null &
 
 # Generate the documentation
-.PHONY: docs
-docs:
-	@echo Building API docs
-	sbt "project core" doc | tee docs/doc.rpt
-	${FIREFOX} ${CORE_DIR}/target/scala-2.13/api/org/chiselware/cores/o${ORG_ID}/t${TEAM_ID}/${CORE_NAME_LC}/${CORE_NAME}.html 2>/dev/null &
 
+.PHONY: pdf 
+pdf: $(DOC_DIR)/version.tex
+ # Datasheet timestamps follow the commit, not the build time
 	@echo Building User Guide
 	cd ${CORE_DIR}/docs/user-guide && pdflatex ${CORE_NAME}.tex 
 # Rerun to generate TOC
 	cd ${CORE_DIR}/docs/user-guide && pdflatex ${CORE_NAME}.tex | tee -a ../doc.rpt 
-# Clean up temp files
 	cd ${CORE_DIR}/docs/user-guide && rm *.aux *.toc *.out *.log
+
+.PHONY: api
+api:
+	@echo Building API docs
+	sbt "project core" doc | tee docs/doc.rpt
+
+.PHONY: docs
+docs: api pdf
+	${FIREFOX} ${CORE_DIR}/target/scala-2.13/api/org/chiselware/cores/o${ORG_ID}/t${TEAM_ID}/${CORE_NAME_LC}/${CORE_NAME}.html 2>/dev/null &
 	${FIREFOX} ${CORE_DIR}/docs/user-guide/${CORE_NAME}.pdf 2>/dev/null & 
 
 .PHONY: ipf 
-ipf:
+ipf: pdf
 # Generate IP Factory deliverables
 	@echo Building artifacts for the IP Factory to download
 	sbt "project core" "runMain org.chiselware.cores.o${ORG_ID}.t${TEAM_ID}.${CORE_NAME_LC}.GenVerWithParamCli -- --params='(${IPF_PARAMS})'" | tee -a ipf.rpt 
 # Copy the User Guide to the .ipf/ directory for upload
 	cp -f ${CORE_DIR}/docs/user-guide/${CORE_NAME}.pdf .ipf/${CORE_NAME}.pdf
-	rm -rf *.anno.json
 
 # Run the scalafix and scalafmt linters
 .PHONY: lint
 lint: 
 	rm -rf lint.rpt
 	@echo Running scalafmt checks
-	sbt "scalafmtCheck" | tee -a lint.rpt
+	sbt "scalafmtCheckAll" | tee -a lint.rpt
+	sbt "scalafmtSbtCheck" | tee -a lint.rpt
 	@echo Running scalafix lint checks
 	sbt "Compile/scalafixAll --check" "Test/scalafixAll --check" | tee -a lint.rpt
 
@@ -169,7 +218,6 @@ test:
 	@echo Running tests
 	mkdir -p ${CORE_DIR}/generated
 	sbt "project core" test | tee ${CORE_DIR}/generated/test.rpt
-	rm -rf *anno.json
 
 # Generate Verilog and synthesize
 .PHONY: verilog
@@ -177,7 +225,6 @@ verilog:
 	@echo Generate Verilog for synthesis
 	mkdir -p ${CORE_DIR}/generated
 	sbt "project core" run | tee ${CORE_DIR}/generated/verilog.rpt
-	rm -rf *anno.json
 
 # Run synthesis on generated Verilog; generate timing and area reports
 .PHONY: yosys

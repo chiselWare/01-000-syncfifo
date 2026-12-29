@@ -1,11 +1,23 @@
-// -- Core Configuration ------------------------------------------------------
-val coreNameLc = "syncfifo"
-val coreVersion = "1.0.0"
+//════ Core Configuration ══════════════════════════════════════════════════════
+val coreName = "SyncFifo"
 val orgId = "01"
 val teamId = "000"
-val chiselWareVersion = "0.8.0" // chiselWare platform version used (Maven)
-// -- End Core Configuration -- do not modify below this line ------------------
+val ipfParams = "dataWidth=16, fifoDepth=16, externalRam=false"
+val chiselWareVersion = "0.11.0"
+val spdxCopyrightText = Seq("Rocksavage Technology, Inc.")
+//════ End Core Configuration -- do not modify below this line ═════════════════
 
+import scala.sys.process._
+
+val coreNameLc = coreName.toLowerCase
+
+// Version comes from git, the same source as the user guide cover.
+val coreVersion: String =
+  scala.util.Try("git describe --tags --always".!!.trim)
+    .map(_.stripPrefix("v"))
+    .getOrElse("0.0.0-dev")
+
+val spdxLicense = "Apache-2.0"
 val chiselVersion = "5.3.0"
 val chiselTestVer = "5.0.2"
 val scalafmtVersion = "2.5.0"
@@ -19,19 +31,22 @@ ThisBuild / organizationName := "Chiselware"
 
 // Scalafix settings, special configuration for test
 ThisBuild / scalafixConfig := Some(baseDirectory.value / ".scalafix.conf")
+
 ThisBuild / (Test / scalafixConfig) := Some(
-  baseDirectory.value / ".scalafix-test.conf"
+  baseDirectory.value / ".scalafix-test.conf",
 )
 
 ThisBuild / scalafixOnCompile := false
 ThisBuild / scalacOptions += "-Wunused:imports"
+
 inThisBuild(
   List(
     scalaVersion := chiselWareScalaVersion,
     semanticdbEnabled := true,
-    semanticdbVersion := scalafixSemanticdb.revision
-  )
+    semanticdbVersion := scalafixSemanticdb.revision,
+  ),
 )
+
 ThisBuild / scalafixDependencies +=
   "org.chiselware" %% "chiselware-scalafix-rules" % chiselWareVersion
 
@@ -45,26 +60,27 @@ lazy val commonSettings = Seq(
     "edu.berkeley.cs" %% "chiseltest" % chiselTestVer % Test,
     "org.scalatest" %% "scalatest" % scalaTestVer % Test,
     "org.chiselware" %% "chiselware-syn" % chiselWareVersion,
-    "org.chiselware" %% "chiselware-ipf" % chiselWareVersion
+    "org.chiselware" %% "chiselware-ipf" % chiselWareVersion,
+    "org.chiselware" %% "chiselware-verilogheaders" % chiselWareVersion,
   ),
   scalacOptions ++= Seq(
     "-language:reflectiveCalls",
     "-deprecation",
     "-feature",
     "-Xcheckinit",
-    "-Ymacro-annotations"
+    "-Ymacro-annotations",
   ),
   addCompilerPlugin(
     "org.chipsalliance" % "chisel-plugin" % chiselVersion cross
-      CrossVersion.full
-  )
+      CrossVersion.full,
+  ),
 )
 
-lazy val root = (project in file("."))
+lazy val root = (project.in(file(".")))
   .aggregate(core)
   .settings(
     name := "chiselware",
-    publish / skip := true // root is an aggregator only
+    publish / skip := true, // root is an aggregator only
   )
 
 lazy val core = project
@@ -78,6 +94,8 @@ lazy val core = project
     publish / skip := true, // no API for cores
     Compile / mainClass :=
       Some(s"org.chiselware.cores.o$orgId.t$teamId.$coreNameLc.Main"),
+    // Binaries only on Maven: Central, so publish an empty jar only
+    Compile / packageSrc / mappings := Seq.empty,
     Compile / doc / skip := false,
     Compile / doc := {
       val out = (Compile / doc).value
@@ -88,6 +106,29 @@ lazy val core = project
       if (src.exists)
         IO.copyDirectory(src, pkgDir)
       out
-    }
+    },
+    // Generate BuildInfo so these values are defined only once
+    Compile / sourceGenerators += Def.task {
+      // Turn a Scala string into a Scala string literal: abc -> "abc"
+      def lit(s: String) =
+        "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
+
+      val holders = spdxCopyrightText.map(lit).mkString(", ")
+
+      val f = (Compile / sourceManaged).value / "org" / "chiselware" /
+        "BuildInfo.scala"
+      IO.write(
+        f,
+        s"""package org.chiselware
+       |object BuildInfo {
+       |  val coreVersion       = ${lit(version.value)}
+       |  val chiselWareVersion = ${lit(chiselWareVersion)}
+       |  val spdxCopyrightText = Seq($holders)
+       |  val spdxLicense       = ${lit(spdxLicense)}
+       |}
+       |""".stripMargin,
+      )
+      Seq(f)
+    }.taskValue,
   )
   .settings(commonSettings)

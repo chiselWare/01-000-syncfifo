@@ -4,7 +4,8 @@
 package org.chiselware.cores.o01.t000.syncfifo
 
 import chisel3._
-import chisel3.util._
+
+import chisel3.util.log2Ceil
 
 /** SyncFifoTb is a test bench wrapper that holds an instantiation of the
   * SyncFifo RTL and a black-box wrapper holding the memory model of the
@@ -17,6 +18,7 @@ import chisel3.util._
   */
 
 class SyncFifoTb(p: SyncFifoParams) extends Module {
+
   val io = IO(new Bundle {
     val push = Input(Bool())
     val pop = Input(Bool())

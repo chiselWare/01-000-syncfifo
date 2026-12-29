@@ -1,22 +1,19 @@
 # General
 *.swp
 
-# Chisel
-lint.rpt
-error.rpt
-ipf.rpt
+# chiselWare
+**/generated/
 project/*
-!/project/build.properties
-!/project/plugins.sbt
-modules/*/generated/*
-modules/*/target/*
-modules/*/.scala-build/*
-target/*
-./ipf/*
-!./ipf.json
-!./ipf.pdf
-.firefox-profiles
-
+!project/build.properties
+!project/plugins.sbt
+**/target/
+*.rpt
+.ipf/*
+!.ipf/*.json
+.ipf/*.anno.json
+.firefox-profiles/
+modules/*/docs/user-guide/*.pdf
+modules/*/docs/user-guide/version.tex
 
 # Visual Studio
 .vscode
