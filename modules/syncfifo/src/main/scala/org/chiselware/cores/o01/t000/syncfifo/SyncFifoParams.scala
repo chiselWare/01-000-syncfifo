@@ -3,9 +3,8 @@
 
 package org.chiselware.cores.o01.t000.syncfifo
 
-import org.chiselware.ipf.{ FieldType, IpfParams }
-
 import java.io.{ File, PrintWriter }
+import org.chiselware.ipf.{ FieldType, IpfParams }
 import scala.collection.mutable.LinkedHashMap
 
 /** Default parameter settings for SyncFifo
@@ -52,62 +51,64 @@ case class SyncFifoParams(
   */
 object SyncFifoParams {
   val MainClassName = "SyncFifo"
+
   val simConfigMap = LinkedHashMap[String, SyncFifoParams](
-    "small_8_4_int" -> SyncFifoParams(
+    "simWidth8Depth4NoRam" -> SyncFifoParams(
       dataWidth = 8,
       fifoDepth = 4,
-      externalRam = false
+      externalRam = false,
     ),
-    "medium_32_64_int" -> SyncFifoParams(
+    "simWidth32Depth64NoRam" -> SyncFifoParams(
       dataWidth = 32,
       fifoDepth = 64,
-      externalRam = false
+      externalRam = false,
     ),
-    "large_128_256_ext" -> SyncFifoParams(
+    "simWidth128Depth256Ram" -> SyncFifoParams(
       dataWidth = 128,
       fifoDepth = 256,
-      externalRam = true
-    )
+      externalRam = true,
+    ),
   )
+
   val synConfigMap = LinkedHashMap[String, SyncFifoParams](
-    "small_8_4_int" -> SyncFifoParams(
+    "synWidth8Depth4NoRam" -> SyncFifoParams(
       dataWidth = 8,
       fifoDepth = 4,
-      externalRam = false
+      externalRam = false,
     ),
-    "medium_32_64_int" -> SyncFifoParams(
+    "synWidth32Depth64NoRam" -> SyncFifoParams(
       dataWidth = 32,
       fifoDepth = 64,
-      externalRam = false
+      externalRam = false,
     ),
-    "large_128_256_ext" -> SyncFifoParams(
+    "synWidth128Depth256Ram" -> SyncFifoParams(
       dataWidth = 128,
       fifoDepth = 256,
-      externalRam = true
-    )
+      externalRam = true,
+    ),
   )
 
   // Extract config names into a space-separated string
-  val synConfigs = SyncFifoParams.synConfigMap
-    .map { case (configName, config) => s"$configName" }
-    .mkString(" ")
+  val synConfigs = SyncFifoParams.synConfigMap.keys.mkString(" ")
 
   // Package parameter names for import to IP Factory
   def fromMap(m: Map[String, String]): SyncFifoParams =
     SyncFifoParams(
       dataWidth = m("dataWidth").toInt,
       fifoDepth = m("fifoDepth").toInt,
-      externalRam = m("externalRam").toBoolean
+      externalRam = m("externalRam").toBoolean,
     )
+
 }
 
 /** Customize this companion object with your port list and desired synthesis
   * contraints.
   */
 object SdcFile {
+
   def create(
       p: SyncFifoParams,
-      sdcFilePath: String
+      sdcFilePath: String,
     ): Unit = {
     // Default constraints, tighten or loosen as necessary
     val period = 5.000 // ns
@@ -151,12 +152,13 @@ object SdcFile {
 }
 
 object IpfParamsMap {
+
   val params = Map(
     "datawidth" ->
       IpfParams(
         fieldType = FieldType.Field,
         pickList = List.empty,
-        message = Some(SyncFifoParams().dataWidthMsg)
+        message = Some(SyncFifoParams().dataWidthMsg),
         // add remaining parameters as needed, here are some examples
         // "useFifo" -> IpfParams(FieldType.Toggle, List.empty, None),
         // "cacheSize" -> IpfParams(FieldType.Pick, List("32", "64", "128"), None)
@@ -165,7 +167,7 @@ object IpfParamsMap {
       IpfParams(
         fieldType = FieldType.Field,
         pickList = List.empty,
-        message = Some(SyncFifoParams().fifoDepthMsg)
+        message = Some(SyncFifoParams().fifoDepthMsg),
         // add remaining parameters as needed, here are some examples
         // "useFifo" -> IpfParams(FieldType.Toggle, List.empty, None),
         // "cacheSize" -> IpfParams(FieldType.Pick, List("32", "64", "128"), None)
@@ -174,10 +176,11 @@ object IpfParamsMap {
       IpfParams(
         fieldType = FieldType.Toggle,
         pickList = List.empty,
-        message = None
+        message = None,
         // add remaining parameters as needed, here are some examples
         // "useFifo" -> IpfParams(FieldType.Toggle, List.empty, None),
         // "cacheSize" -> IpfParams(FieldType.Pick, List("32", "64", "128"), None)
-      )
+      ),
   )
+
 }

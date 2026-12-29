@@ -3,11 +3,16 @@
 
 package org.chiselware.cores.o01.t000.syncfifo
 
-import _root_.circt.stage.ChiselStage
 import chisel3._
-import chisel3.util._
+import chisel3.util.log2Ceil
+
+import _root_.circt.stage.ChiselStage
+import org.chiselware.BuildInfo.{
+  chiselWareVersion, coreVersion, spdxCopyrightText, spdxLicense,
+}
 import org.chiselware.ipf.{ IpfJsonFile, ParamCli }
 import org.chiselware.syn.{ RunScriptFile, StaTclFile, YosysTclFile }
+import org.chiselware.verilogheaders.VerilogHeader
 
 object SyncFifo {
   def apply(params: SyncFifoParams): SyncFifo = Module(new SyncFifo(params))
@@ -58,9 +63,9 @@ class SyncFifo(p: SyncFifoParams) extends Module {
   val head = RegInit(0.U(log2Ceil(p.fifoDepth + 1).W))
   val count = RegInit(0.U(log2Ceil(p.fifoDepth + 1).W))
 
-  when((io.push === 1.U) && (io.full =/= 1.U)) { count := count + 1.U }
-  when((io.pop === 1.U) && (io.empty =/= 1.U)) { count := count - 1.U }
-  when((io.pop === 1.U) && (io.push === 1.U)) { count := count }
+  when(io.push === 1.U && io.full =/= 1.U)(count := count + 1.U)
+  when(io.pop === 1.U && io.empty =/= 1.U)(count := count - 1.U)
+  when(io.pop === 1.U && io.push === 1.U)(count := count)
 
   io.empty := count === 0.U
   io.full := count === p.fifoDepth.U
@@ -91,39 +96,51 @@ object Main extends App {
   val coreDir = s"modules/${SyncFifoParams.MainClassName.toLowerCase()}"
 
   SyncFifoParams.synConfigMap.foreach { case (configName, configParams) =>
-    val myOpts = Array(
-      "--lowering-options=disallowLocalVariables,disallowPackedArrays",
-      "--disable-all-randomization",
-      "--strip-debug-info",
-      "--split-verilog",
-      s"-o=${coreDir}/generated/synTestCases/$configName"
-    )
     println()
     println(s"Generating Verilog for config: $configName")
-    ChiselStage.emitSystemVerilog(
+    val outDir = s"$coreDir/generated/synTestCases/$configName"
+    ChiselStage.emitSystemVerilogFile(
       gen = new SyncFifo(p = configParams),
-      firtoolOpts = myOpts
+      args = Array("--target-dir", outDir, "--split-verilog"),
+      firtoolOpts = Array(
+        "--lowering-options=disallowLocalVariables,disallowPackedArrays",
+        "--disable-all-randomization",
+        "--strip-debug-info",
+      ),
     )
+
+    val prov = VerilogHeader.fromGit(
+      coreVersion = coreVersion,
+      cwVersion = chiselWareVersion,
+      copyrightText = spdxCopyrightText,
+      license = spdxLicense,
+    )
+
+    println(
+      s"Stamping generated code for config $configName with provenance data",
+    )
+    VerilogHeader.stamp(dir = java.nio.file.Paths.get(outDir), p = prov)
 
     // Generate synthesis files and scripts
     SdcFile.create(
       p = configParams,
-      sdcFilePath = s"${coreDir}/generated/synTestCases/$configName"
+      sdcFilePath = s"${coreDir}/generated/synTestCases/$configName",
     )
     YosysTclFile.create(
       mainClassName = SyncFifoParams.MainClassName,
-      synTestDir = s"${coreDir}/generated/synTestCases/$configName"
+      synTestDir = s"${coreDir}/generated/synTestCases/$configName",
     )
     StaTclFile.create(
       mainClassName = SyncFifoParams.MainClassName,
-      synTestDir = s"${coreDir}/generated/synTestCases/$configName"
+      synTestDir = s"${coreDir}/generated/synTestCases/$configName",
     )
     RunScriptFile.create(
       mainClassName = SyncFifoParams.MainClassName,
       configs = SyncFifoParams.synConfigs,
-      runDir = s"${coreDir}/generated/synTestCases"
+      runDir = s"${coreDir}/generated/synTestCases",
     )
   }
+
 }
 
 /** Generate artifacts for the IP Factory to download upon a user request.
@@ -142,26 +159,37 @@ object Main extends App {
 object GenVerWithParamCli extends App {
   val p = ParamCli.parseParams(args)
   val params = SyncFifoParams.fromMap(p)
+  val OutDir = ".ipf"
 
-  ChiselStage.emitSystemVerilog(
+  ChiselStage.emitSystemVerilogFile(
     new SyncFifo(params),
+    args = Array("--target-dir", OutDir, "--split-verilog"),
     firtoolOpts = Array(
       "--lowering-options=disallowLocalVariables,disallowPackedArrays",
       "--disable-all-randomization",
       "--strip-debug-info",
-      "--split-verilog",
-      s"-o=.ipf"
-    )
+      s"-o=$OutDir",
+    ),
   )
+
+  val prov = VerilogHeader.fromGit(
+    coreVersion = coreVersion,
+    cwVersion = chiselWareVersion,
+    copyrightText = spdxCopyrightText,
+    license = spdxLicense,
+  )
+
+  println(s"Stamping generated code with provenance data")
+  VerilogHeader.stamp(dir = java.nio.file.Paths.get(OutDir), p = prov)
 
   SdcFile.create(
     p = params,
-    sdcFilePath = ".ipf"
+    sdcFilePath = ".ipf",
   )
 
   IpfJsonFile.create(
     p = IpfParamsMap.params,
-    jsonFilePath = s".ipf/${SyncFifoParams.MainClassName}.json"
+    jsonFilePath = s".ipf/${SyncFifoParams.MainClassName}.json",
   )
 
 }

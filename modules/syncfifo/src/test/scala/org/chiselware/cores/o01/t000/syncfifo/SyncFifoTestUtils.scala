@@ -13,7 +13,7 @@ object SyncFifoTestUtils {
 
   def newRand(verbose: Boolean): Random = {
     val seed = sys.props.get(
-      "seed"
+      "seed",
     ).map(_.toLong).getOrElse(System.nanoTime())
     if (verbose) {
       println(s"Random seed: $seed")
@@ -24,7 +24,7 @@ object SyncFifoTestUtils {
   def push(
       dut: SyncFifoTb,
       pushData: UInt,
-      verbose: Boolean = false
+      verbose: Boolean = false,
     ): Unit = {
     dut.io.push.poke(true.B)
     dut.io.dataIn.poke(pushData)
@@ -37,7 +37,7 @@ object SyncFifoTestUtils {
   def pop(
       dut: SyncFifoTb,
       expectedData: UInt,
-      verbose: Boolean = false
+      verbose: Boolean = false,
     ): Unit = {
     dut.io.pop.poke(true.B)
     val poppedData = dut.io.dataOut.peek().litValue.toString
@@ -47,24 +47,25 @@ object SyncFifoTestUtils {
     dut.io.pop.poke(false.B)
   }
 
-  def isEmpty(dut: SyncFifoTb): Boolean = {
+  def isEmpty(dut: SyncFifoTb): Boolean =
     dut.io.empty.peek().litValue == 1
-  }
-  def isFull(dut: SyncFifoTb): Boolean = {
+
+  def isFull(dut: SyncFifoTb): Boolean =
     dut.io.full.peek().litValue == 1
-  }
 
   // Use Scala Stack to mirror the FIFO operations to check flags
-  var stack = Stack[Int]()
+  val stack = Stack[Int]()
+
   def checkFlags(
       dut: SyncFifoTb,
       p: SyncFifoParams,
       emptyThreshold: Int,
-      fullThreshold: Int
+      fullThreshold: Int,
     ): Unit = {
     dut.io.empty.expect(stack.size == 0)
     dut.io.almostEmpty.expect(stack.size <= emptyThreshold)
     dut.io.full.expect(stack.size == p.fifoDepth)
     dut.io.almostFull.expect(stack.size >= fullThreshold)
   }
+
 }

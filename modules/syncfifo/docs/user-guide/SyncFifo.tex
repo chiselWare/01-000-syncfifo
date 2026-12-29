@@ -14,6 +14,8 @@
 \usepackage{parskip}
 \usepackage{hyperref}
 
+\pdftrailerid{}
+
 % Choose paper size
 \geometry{letterpaper, top=25.4mm, bottom=25.4mm, left=25.4mm, right=25.4mm}
 %\geometry{a4paper, top=25.4mm, bottom=25.4mm, left=25.4mm, right=25.4mm}
@@ -55,12 +57,14 @@
 \vspace{10pt} \\
 \textbf{SyncFifo \\
   Product User Guide} \\
-{\small{\textcolor{slate-grey}{\url{https://github.com/chiselware/01-000-syncfifo}}}} \\
+{\small{\textcolor{slate-grey}{\url{https://github.com/chiselware/01-000-syncfifo}}}} \\ % chktex 8
 }
 
 % Substitute your authors and/or company name
 \author{Warren Savage}
-
+\InputIfFileExists{version.tex}{}{%
+  \newcommand{\cwversion}{dev}\newcommand{\cwdate}{\today}}
+\date{Version \cwversion \\ \cwdate} % chktex 1
 \fancyhead[L]{SyncFifo Users Guide}
 \fancyhead[R]{\leftmark}
 % Substitute your copyright holder here
